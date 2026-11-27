@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#090d18"><title>AI Panorama Merger</title>
+<meta name="theme-color" content="#090d18"><title>Panorama Merger · OpenCV</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <style>
 :root{color-scheme:dark}body{background:#090d18;color:#e5eaf4;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -10,6 +10,12 @@
 .dropzone{border:1px dashed rgba(148,163,184,.34);transition:.2s}.dropzone:hover,.dropzone.drag{border-color:#7c83ff;background:rgba(99,102,241,.08)}
 .btn{transition:.18s}.btn:hover{transform:translateY(-1px)}.preview{max-height:250px;object-fit:contain}
 input,textarea,select{color-scheme:dark}::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#27334a;border-radius:8px}
+
+.hidden{display:none!important}button:disabled{opacity:.45;cursor:not-allowed}
+[aria-disabled="true"]{cursor:wait;opacity:.65}
+:focus-visible{outline:2px solid #a5b4fc;outline-offset:4px}
+#lightbox{max-width:none;max-height:none;width:100vw;height:100dvh;margin:0;border:0;background:#060910;color:#fff}
+#lightbox::backdrop{background:rgba(0,0,0,.95)}
 </style>
 </head>
 <body class="min-h-screen">
@@ -28,39 +34,402 @@ input,textarea,select{color-scheme:dark}::-webkit-scrollbar{width:10px}::-webkit
 <p class="text-xs text-slate-500 mt-4">Photos stay on your device. For best results, use photos taken from the same position with roughly 25–50% overlap.</p>
 </div>
 <div class="glass rounded-2xl p-5 sm:p-6">
-<h2 class="font-semibold text-lg mb-2">How it works</h2><p class="text-sm text-slate-400">The app matches the shared area, aligns the photos, and blends their edges. Use the Swap button if the panorama comes out in the wrong order. Photos with strong perspective changes may need a dedicated stitching program.</p>
+<h2 class="font-semibold text-lg mb-2">Two photos. One wider view.</h2><p class="text-sm text-slate-400">The app matches the shared area, aligns the photos, and blends their edges. OpenCV checks shared details and corrects perspective before merging. Photos with too little overlap or very different viewpoints may not match.</p>
 </div>
-<div class="flex flex-col sm:flex-row gap-3"><button id="stitch" class="btn flex-1 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-semibold py-4 px-5 disabled:opacity-40 disabled:cursor-not-allowed">✦ Create panorama</button></div>
-<div id="status" class="hidden rounded-xl border border-slate-700 bg-slate-900/70 p-4 text-sm"></div>
+<div class="flex flex-col sm:flex-row gap-3"><button id="stitch" disabled class="btn flex-1 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-semibold py-4 px-5 disabled:opacity-40 disabled:cursor-not-allowed">Merge photos</button><button id="cancel" class="hidden rounded-xl border border-slate-700 px-5 py-3">Cancel</button></div>
+<div class="flex items-center justify-between gap-3 text-sm text-slate-400"><span id="engineStatus" role="status">Loading OpenCV…</span><button id="retryEngine" class="hidden text-indigo-300 underline">Retry loading</button></div>
+<div id="status" role="status" aria-live="polite" class="hidden rounded-xl border border-slate-700 bg-slate-900/70 p-4 text-sm"></div>
 </section>
 <section class="glass rounded-2xl p-5 sm:p-6 min-h-[430px]">
-<div class="flex items-start justify-between gap-3 mb-4"><div><h2 class="font-semibold text-lg">Your result</h2><p class="text-sm text-slate-400 mt-1">The finished panorama will appear here.</p></div><div id="resultControls" class="hidden flex gap-1 bg-slate-950 rounded-lg p-1"><button id="viewPan" class="rounded-md bg-indigo-500 px-3 py-2 text-xs">Panorama</button><button id="viewCompare" class="rounded-md px-3 py-2 text-xs text-slate-400">Before / After</button></div></div>
+<div class="flex flex-wrap items-start justify-between gap-3 mb-4"><div><h2 class="font-semibold text-lg">Your result</h2><p class="text-sm text-slate-400 mt-1">The finished panorama will appear here.</p></div><div id="resultControls" class="hidden flex gap-1 bg-slate-950 rounded-lg p-1"><button id="viewPan" class="rounded-md bg-indigo-500 px-3 py-2 text-xs">Panorama</button><button id="viewCompare" class="rounded-md px-3 py-2 text-xs text-slate-400">Before / After</button></div></div>
 <div id="resultEmpty" class="min-h-[330px] rounded-xl border border-dashed border-slate-700 flex flex-col items-center justify-center text-center p-6"><div class="w-16 h-16 rounded-2xl bg-indigo-500/10 flex items-center justify-center text-3xl text-indigo-300 mb-4">▧</div><div class="font-medium">Your panorama is waiting</div><p class="text-sm text-slate-500 mt-2 max-w-xs">Upload a left and right photo, then create your first merge.</p></div>
-<div id="panoramaWrap" class="hidden"><div id="panoramaView" class="relative rounded-xl bg-black/40 min-h-56 flex items-center justify-center overflow-hidden"><img id="resultImage" class="max-w-full max-h-[600px] object-contain cursor-zoom-in" alt="Generated panorama"><button id="zoom" class="absolute top-3 right-3 rounded-lg bg-black/60 px-3 py-2 text-sm">⛶ Inspect</button></div><div id="compareView" class="hidden mt-4 space-y-3"><div class="grid grid-cols-2 gap-3"><div class="rounded-lg bg-black/30 p-2"><div class="text-xs text-slate-400 mb-2">Left original</div><img id="compareLeft" class="w-full max-h-44 object-contain rounded"></div><div class="rounded-lg bg-black/30 p-2"><div class="text-xs text-slate-400 mb-2">Right original</div><img id="compareRight" class="w-full max-h-44 object-contain rounded"></div></div><div class="rounded-lg bg-black/30 p-2"><div class="text-xs text-slate-400 mb-2">Generated panorama</div><img id="compareResult" class="w-full max-h-56 object-contain rounded"></div></div><div class="flex flex-col sm:flex-row gap-3 mt-4"><button id="download" class="btn rounded-xl bg-white text-slate-950 font-semibold px-5 py-3">↓ Download panorama</button><span id="outputInfo" class="text-xs text-slate-500 self-center"></span></div></div>
+<div id="panoramaWrap" class="hidden"><div id="panoramaView" class="relative rounded-xl bg-black/40 min-h-56 flex items-center justify-center overflow-hidden"><img id="resultImage" tabindex="0" role="button" aria-label="Open panorama in full screen" class="max-w-full max-h-[600px] object-contain cursor-zoom-in" alt="Merged panorama"><button id="zoom" class="absolute top-3 right-3 rounded-lg bg-black/60 px-3 py-2 text-sm">⛶ Inspect</button></div><div id="compareView" class="hidden mt-4 space-y-3"><div class="grid grid-cols-2 gap-3"><div class="rounded-lg bg-black/30 p-2"><div class="text-xs text-slate-400 mb-2">Left original</div><img id="compareLeft" alt="Left source photo" class="w-full max-h-44 object-contain rounded"></div><div class="rounded-lg bg-black/30 p-2"><div class="text-xs text-slate-400 mb-2">Right original</div><img id="compareRight" alt="Right source photo" class="w-full max-h-44 object-contain rounded"></div></div><div class="rounded-lg bg-black/30 p-2"><div class="text-xs text-slate-400 mb-2">Merged panorama</div><img id="compareResult" alt="Merged panorama" class="w-full max-h-56 object-contain rounded"></div></div><div class="flex flex-col sm:flex-row gap-3 mt-4"><button id="download" class="btn rounded-xl bg-white text-slate-950 font-semibold px-5 py-3">↓ Download panorama</button><span id="outputInfo" class="text-xs text-slate-500 self-center"></span></div></div>
 </section>
 </main>
 <footer class="text-center text-xs text-slate-600 mt-8">Your photos are processed locally. No account, API key, or upload required.</footer>
 </div>
-<div id="lightbox" class="hidden fixed inset-0 z-50 bg-black/95 p-4 sm:p-8"><button id="closeLightbox" class="absolute top-4 right-4 rounded-full bg-white/10 hover:bg-white/20 w-11 h-11 text-2xl">×</button><img id="lightboxImage" class="w-full h-full object-contain" alt="Panorama enlarged"></div>
+<dialog id="lightbox" aria-label="Panorama in full screen" class="p-4 sm:p-8"><button id="closeLightbox" aria-label="Close panorama" class="absolute top-4 right-4 rounded-full bg-white/10 hover:bg-white/20 w-11 h-11 text-2xl">×</button><img id="lightboxImage" class="w-full h-full object-contain" alt="Panorama enlarged"></dialog>
+<script id="opencvWorker" type="text/plain">
+
+// Runs in a dedicated worker. OpenCV objects are explicitly released after each job.
+let cvRuntime;
+function sendProgress(text) { self.postMessage({type:"progress", text}); }
+function project(h, x, y) {
+  const z = h[6]*x + h[7]*y + h[8];
+  if (!Number.isFinite(z) || Math.abs(z) < 1e-6) throw Error("The photos could not be aligned safely. Try photos taken from the same position.");
+  return [(h[0]*x+h[1]*y+h[2])/z, (h[3]*x+h[4]*y+h[5])/z];
+}
+function largestRectangle(mask, width, height) {
+  const heights = new Int32Array(width), stack = new Int32Array(width+1);
+  let best = {x:0,y:0,width:0,height:0}, area = 0;
+  for (let y=0; y<height; y++) {
+    for (let x=0; x<width; x++) heights[x] = mask[y*width+x] ? heights[x]+1 : 0;
+    let top = -1;
+    for (let x=0; x<=width; x++) {
+      const current = x===width ? 0 : heights[x];
+      while (top>=0 && heights[stack[top]]>current) {
+        const bar = stack[top--], h = heights[bar], left = top<0 ? 0 : stack[top]+1;
+        const w = x-left;
+        if (w*h>area) { area=w*h; best={x:left,y:y-h+1,width:w,height:h}; }
+      }
+      stack[++top]=x;
+    }
+  }
+  return best;
+}
+function stitchImages(left, right) {
+  const cv = cvRuntime, owned = [], keep = object => { owned.push(object); return object; };
+  const matchError = "These photos do not have enough reliable shared details. Try a pair with 30–50% overlap, taken from the same position.";
+  try {
+    const a=keep(cv.matFromImageData(left)), b=keep(cv.matFromImageData(right));
+    const ga=keep(new cv.Mat()), gb=keep(new cv.Mat()), empty=keep(new cv.Mat());
+    cv.cvtColor(a,ga,cv.COLOR_RGBA2GRAY); cv.cvtColor(b,gb,cv.COLOR_RGBA2GRAY);
+    const ka=keep(new cv.KeyPointVector()), kb=keep(new cv.KeyPointVector());
+    const da=keep(new cv.Mat()), db=keep(new cv.Mat()), detector=keep(new cv.AKAZE());
+    sendProgress("Finding shared details in both photos…");
+    detector.detectAndCompute(ga,empty,ka,da);
+    detector.detectAndCompute(gb,empty,kb,db);
+    if (da.rows<20 || db.rows<20) throw Error(matchError);
+    const matcher=keep(new cv.BFMatcher(cv.NORM_HAMMING,false));
+    const forward=keep(new cv.DMatchVectorVector()), backward=keep(new cv.DMatchVectorVector());
+    matcher.knnMatch(db,da,forward,2); matcher.knnMatch(da,db,backward,2);
+    // A match must be distinctive and agree in both directions.
+    function ratioMatches(vectors) {
+      const found = new Map();
+      for(let i=0;i<vectors.size();i++) {
+        const pair=vectors.get(i);
+        try { if(pair.size()>=2) {
+          const first=pair.get(0), second=pair.get(1);
+          if(first.distance<0.75*second.distance) found.set(first.queryIdx,first.trainIdx);
+        }} finally { pair.delete(); }
+      }
+      return found;
+    }
+    const f=ratioMatches(forward), back=ratioMatches(backward), src=[], dst=[];
+    for(const [r,l] of f) if(back.get(l)===r) {
+      const p=kb.get(r).pt,q=ka.get(l).pt;
+      src.push(p.x,p.y); dst.push(q.x,q.y);
+    }
+    const count=src.length/2;
+    if(count<16) throw Error(matchError);
+    sendProgress("Checking the alignment and correcting perspective…");
+    const source=keep(cv.matFromArray(count,1,cv.CV_32FC2,src));
+    const target=keep(cv.matFromArray(count,1,cv.CV_32FC2,dst)), inlierMask=keep(new cv.Mat());
+    const homography=keep(cv.findHomography(source,target,cv.RANSAC,3,inlierMask,3000,0.995));
+    if(homography.empty()) throw Error(matchError);
+    const h=Array.from(homography.data64F);
+    if(h.length!==9 || h.some(x=>!Number.isFinite(x))) throw Error(matchError);
+    const errors=[], inSrc=[], inDst=[];
+    for(let i=0;i<count;i++) if(inlierMask.data[i]) {
+      const p=project(h,src[2*i],src[2*i+1]);
+      errors.push(Math.hypot(p[0]-dst[2*i],p[1]-dst[2*i+1]));
+      inSrc.push([src[2*i],src[2*i+1]]); inDst.push([dst[2*i],dst[2*i+1]]);
+    }
+    errors.sort((x,y)=>x-y);
+    if(errors.length<16 || errors.length/count<0.4 || errors[Math.floor(errors.length/2)]>2.5) throw Error(matchError);
+    function spread(points,w,h) {
+      const xs=points.map(p=>p[0]), ys=points.map(p=>p[1]);
+      return (Math.max(...xs)-Math.min(...xs))>w*0.08 &&
+             (Math.max(...ys)-Math.min(...ys))>h*0.12;
+    }
+    if(!spread(inSrc,b.cols,b.rows) || !spread(inDst,a.cols,a.rows)) throw Error(matchError);
+    const original=[[0,0],[b.cols,0],[b.cols,b.rows],[0,b.rows]];
+    const signs=original.map(([x,y])=>Math.sign(h[6]*x+h[7]*y+h[8]));
+    if(signs.some(s=>s!==signs[0])) throw Error(matchError);
+    const corners=original.map(([x,y])=>project(h,x,y));
+    let area=0;
+    for(let i=0;i<4;i++) {
+      const p=corners[i], q=corners[(i+1)%4], r=corners[(i+2)%4];
+      if((q[0]-p[0])*(r[1]-q[1])-(q[1]-p[1])*(r[0]-q[0])<=0) throw Error(matchError);
+      area+=p[0]*q[1]-q[0]*p[1];
+    }
+    const scale=area/(2*b.cols*b.rows);
+    if(scale<0.2 || scale>5) throw Error("The viewpoints differ too much for a reliable panorama. Try a closer camera position.");
+    const minX=Math.floor(Math.min(0,...corners.map(p=>p[0]))), minY=Math.floor(Math.min(0,...corners.map(p=>p[1])));
+    const width=Math.ceil(Math.max(a.cols,...corners.map(p=>p[0])))-minX;
+    const height=Math.ceil(Math.max(a.rows,...corners.map(p=>p[1])))-minY;
+    if(width<=0 || height<=0 || width>6000 || height>6000 || width*height>5000000) throw Error("The estimated panorama is too distorted or large. Try photos with more overlap.");
+    const tx=-minX,ty=-minY;
+    const shifted=keep(cv.matFromArray(3,3,cv.CV_64F,[
+      h[0]+tx*h[6],h[1]+tx*h[7],h[2]+tx*h[8],
+      h[3]+ty*h[6],h[4]+ty*h[7],h[5]+ty*h[8],h[6],h[7],h[8]
+    ]));
+    sendProgress("Aligning the photos and blending the overlap…");
+    const warped=keep(new cv.Mat());
+    cv.warpPerspective(b,warped,shifted,new cv.Size(width,height),cv.INTER_LINEAR,cv.BORDER_CONSTANT,new cv.Scalar(0,0,0,0));
+    // Validity comes from alpha, not brightness: black pixels are real image content.
+    const maskA=keep(cv.Mat.zeros(height,width,cv.CV_8UC1));
+    const maskB=keep(cv.Mat.zeros(height,width,cv.CV_8UC1));
+    const union=new Uint8Array(width*height), wa=maskA.data,wb=maskB.data, pixels=warped.data;
+    let overlap=0, pixelsB=0; const sumsA=[0,0,0],sumsB=[0,0,0]; let samples=0;
+    for(let y=0;y<height;y++) for(let x=0;x<width;x++) {
+      const i=y*width+x;
+      const validA=x>=tx && x<tx+a.cols && y>=ty && y<ty+a.rows;
+      const validB=pixels[4*i+3]>=254;
+      wa[i]=validA?255:0; wb[i]=validB?255:0; union[i]=validA||validB?255:0;
+      if(validB) pixelsB++;
+      if(validA && validB) {
+        overlap++;
+        if(x%5===0 && y%5===0) {
+          const ai=((y-ty)*a.cols+x-tx)*4;
+          for(let c=0;c<3;c++){sumsA[c]+=a.data[ai+c]; sumsB[c]+=pixels[4*i+c];}
+          samples++;
+        }
+      }
+    }
+    if(overlap<Math.min(a.cols*a.rows,pixelsB)*0.06) throw Error(matchError);
+    const gain=sumsA.map((value,c)=>samples>50 && sumsB[c]>samples*10 ? Math.max(0.85,Math.min(1.18,value/sumsB[c])) : 1);
+    function distances(mask) {
+      const padded=keep(new cv.Mat()), d=keep(new cv.Mat());
+      cv.copyMakeBorder(mask,padded,1,1,1,1,cv.BORDER_CONSTANT,new cv.Scalar(0));
+      cv.distanceTransform(padded,d,cv.DIST_L2,3);
+      return d;
+    }
+    const distA=distances(maskA),distB=distances(maskB);
+    const rect=largestRectangle(union,width,height);
+    if(rect.width<64 || rect.height<64) throw Error(matchError);
+    const out=new Uint8ClampedArray(rect.width*rect.height*4);
+    for(let y=0;y<rect.height;y++) for(let x=0;x<rect.width;x++) {
+      const px=x+rect.x,py=y+rect.y,i=py*width+px,j=(y*rect.width+x)*4;
+      const ai=((py-ty)*a.cols+px-tx)*4,bi=i*4;
+      const di=(py+1)*(width+2)+px+1;
+      const weight=wa[i] && wb[i] ? distA.data32F[di]/(distA.data32F[di]+distB.data32F[di]) : wa[i]?1:0;
+      for(let c=0;c<3;c++) out[j+c]=(wa[i]?a.data[ai+c]*weight:0)+(wb[i]?pixels[bi+c]*gain[c]*(1-weight):0);
+      out[j+3]=255;
+    }
+    return {width:rect.width,height:rect.height,data:out,matches:errors.length};
+  } finally {
+    for(let i=owned.length-1;i>=0;i--) owned[i].delete();
+  }
+}
+self.onmessage = event => {
+  if(event.data.type!=="stitch") return;
+  try {
+    const result=stitchImages(event.data.left,event.data.right);
+    self.postMessage({type:"result",...result},[result.data.buffer]);
+  } catch(error) {
+    self.postMessage({type:"error",text:error instanceof Error ? error.message : "OpenCV could not process these images. Try smaller JPEG or PNG photos."});
+  }
+};
+try {
+  importScripts("https://docs.opencv.org/4.10.0/opencv.js");
+  const finish = runtime => {
+    cvRuntime=runtime;
+    if(!runtime.AKAZE || !runtime.findHomography || !runtime.warpPerspective) {
+      self.postMessage({type:"init-error",text:"The OpenCV library is incomplete. Reload the page and try again."});
+      return;
+    }
+    self.postMessage({type:"ready"});
+  };
+  if(typeof self.cv.then==="function") self.cv.then(finish);
+  else if(self.cv.Mat) finish(self.cv);
+  else self.cv.onRuntimeInitialized=()=>finish(self.cv);
+} catch(error) {
+  self.postMessage({type:"init-error",text:"OpenCV could not load. Check your internet connection and retry."});
+}
+</script>
 <script>
+
 "use strict";
-const $=id=>document.getElementById(id),state={left:null,right:null,result:null,busy:false};
-function status(t,bad=false){let e=$("status");e.textContent=t;e.className="rounded-xl border p-4 text-sm "+(bad?"border-rose-400/30 bg-rose-400/10 text-rose-200":"border-indigo-400/30 bg-indigo-400/10 text-indigo-100");}
-function ready(){$("stitch").disabled=!state.left||!state.right||state.busy;}
-function show(s){let v=state[s],p=$(s+"Preview");p.src=v?.url||"";p.classList.toggle("hidden",!v);$(s+"Empty").classList.toggle("hidden",!!v);$(s+"Meta").classList.toggle("hidden",!v);if(v){$(s+"Name").textContent=v.file.name;$(s+"Dims").textContent=v.width+" × "+v.height+" px";}ready();}
-function load(f,s){if(!f)return;if(!f.type.startsWith("image/"))return status("Choose an image file.",true);let url=URL.createObjectURL(f),im=new Image();im.onload=()=>{if(state[s])URL.revokeObjectURL(state[s].url);state[s]={file:f,url,width:im.width,height:im.height};show(s);$("status").classList.add("hidden");};im.onerror=()=>{URL.revokeObjectURL(url);status("Cannot open that image.",true)};im.src=url;}
-["left","right"].forEach(s=>{let z=$(s+"Zone"),i=$(s+"Input");z.onclick=()=>i.click();z.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();i.click()}};i.onchange=()=>load(i.files[0],s);$(s+"Replace").onclick=()=>i.click();$(s+"Remove").onclick=()=>{if(state[s])URL.revokeObjectURL(state[s].url);state[s]=null;i.value="";show(s)};z.ondragover=e=>{e.preventDefault();z.classList.add("drag")};z.ondragleave=()=>z.classList.remove("drag");z.ondrop=e=>{e.preventDefault();z.classList.remove("drag");load(e.dataTransfer.files[0],s)}});
-$("swap").onclick=()=>{[state.left,state.right]=[state.right,state.left];show("left");show("right")};
-async function prep(f){let im=await createImageBitmap(f),c=document.createElement("canvas"),s=Math.min(1,1200/Math.max(im.width,im.height));c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext("2d").drawImage(im,0,0,c.width,c.height);im.close();return c}
-function gray(c,w,h){let t=document.createElement("canvas");t.width=w;t.height=h;let x=t.getContext("2d",{willReadFrequently:true});x.drawImage(c,0,0,w,h);let d=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h);for(let i=0;i<g.length;i++)g[i]=.299*d[4*i]+.587*d[4*i+1]+.114*d[4*i+2];return g}
-function align(a,b){const w=128,h=80,A=gray(a,w,h),B=gray(b,w,h);let best={score:Infinity,overlap:48,dy:0};for(let o=20;o<=88;o+=2)for(let dy=-12;dy<=12;dy+=2){let sum=0,n=0;for(let y=8;y<h-8;y+=3){let yy=y-dy;if(yy<8||yy>=h-8)continue;for(let x=2;x<o-2;x+=3){let i=y*w+w-o+x,j=yy*w+x;sum+=Math.abs((A[i+1]-A[i-1])-(B[j+1]-B[j-1]));n++}}if(n&&sum/n<best.score)best={score:sum/n,overlap:o,dy}}return best}
-function merge(a,b,m){let H=Math.max(a.height,b.height),aw=Math.round(a.width*H/a.height),bw=Math.round(b.width*H/b.height),o=Math.round(m.overlap* Math.min(aw,bw)/128),x=aw-o,dy=Math.round(m.dy*H/80),top=Math.max(0,-dy),by=top+dy,c=document.createElement("canvas");c.width=x+bw;c.height=Math.max(top+H,by+H);let ctx=c.getContext("2d");ctx.drawImage(a,0,top,aw,H);let f=document.createElement("canvas");f.width=bw;f.height=H;let q=f.getContext("2d");q.drawImage(b,0,0,bw,H);q.globalCompositeOperation="destination-in";let grad=q.createLinearGradient(0,0,o,0);grad.addColorStop(0,"rgba(0,0,0,0)");grad.addColorStop(1,"rgba(0,0,0,1)");q.fillStyle=grad;q.fillRect(0,0,bw,H);ctx.drawImage(f,x,by);return c}
-$("stitch").onclick=async()=>{state.busy=true;ready();$("stitch").textContent="Matching photos…";status("Matching the overlap in your browser.");try{let[a,b]=await Promise.all([prep(state.left.file),prep(state.right.file)]);await new Promise(r=>setTimeout(r,20));let m=align(a,b);status("Blending the photos.");let c=merge(a,b,m);state.result=c.toDataURL("image/png");$("resultImage").src=state.result;$("compareResult").src=state.result;$("compareLeft").src=state.left.url;$("compareRight").src=state.right.url;$("resultEmpty").classList.add("hidden");$("panoramaWrap").classList.remove("hidden");$("resultControls").classList.remove("hidden");$("outputInfo").textContent=c.width+" × "+c.height+" px · PNG";status("Panorama ready. Check the seam before downloading.")}catch(e){status(e.message||"Could not stitch these photos.",true)}finally{state.busy=false;$("stitch").textContent="✦ Create panorama";ready()}};
-$("viewPan").onclick=()=>{$("panoramaView").classList.remove("hidden");$("compareView").classList.add("hidden")};
-$("viewCompare").onclick=()=>{$("panoramaView").classList.add("hidden");$("compareView").classList.remove("hidden")};
-$("zoom").onclick=$("resultImage").onclick=()=>{$("lightboxImage").src=state.result;$("lightbox").classList.remove("hidden")};
-$("closeLightbox").onclick=()=>$("lightbox").classList.add("hidden");$("lightbox").onclick=e=>{if(e.target.id==="lightbox")$("lightbox").classList.add("hidden")};document.addEventListener("keydown",e=>{if(e.key==="Escape")$("lightbox").classList.add("hidden")});
-$("download").onclick=()=>{let a=document.createElement("a");a.href=state.result;a.download="panorama.png";a.click()};
-ready();
+const $ = id => document.getElementById(id);
+const state = {left:null, right:null, busy:false, ready:false, result:null, worker:null, workerURL:null, revision:{left:0,right:0}, loading:{left:false,right:false}, run:0};
+let startupTimer, jobTimer, lastFocus;
+// Remove credentials left behind by the former Gemini version.
+try { localStorage.removeItem("ai-panorama-gemini-key"); } catch {}
+function message(text, error=false) {
+  $("status").textContent=text;
+  $("status").className="rounded-xl border p-4 text-sm "+(error?"border-rose-400/30 bg-rose-400/10 text-rose-200":"border-indigo-400/30 bg-indigo-400/10 text-indigo-100");
+}
+function updateControls() {
+  $("stitch").disabled=!state.ready || state.busy || !state.left || !state.right || state.loading.left || state.loading.right;
+  $("swap").disabled=state.busy || state.loading.left || state.loading.right || !(state.left || state.right);
+  for(const side of ["left","right"]) {
+    for(const suffix of ["Input","Replace","Remove"]) $(side+suffix).disabled=state.busy;
+    $(side+"Zone").setAttribute("aria-disabled",String(state.busy));
+    $(side+"Zone").tabIndex=state.busy?-1:0;
+  }
+  $("cancel").classList.toggle("hidden",!state.busy);
+}
+function setView(compare) {
+  $("panoramaView").classList.toggle("hidden",compare);
+  $("compareView").classList.toggle("hidden",!compare);
+  for(const [id,active] of [["viewPan",!compare],["viewCompare",compare]]) {
+    $(id).className="rounded-md px-3 py-2 text-xs "+(active?"bg-indigo-500 text-white":"text-slate-400");
+    $(id).setAttribute("aria-pressed",String(active));
+  }
+}
+function clearResult() {
+  closeLightbox();
+  $("status").classList.add("hidden");
+  if(state.result) URL.revokeObjectURL(state.result);
+  state.result=null;
+  for(const id of ["resultImage","compareResult","compareLeft","compareRight","lightboxImage"]) $(id).removeAttribute("src");
+  $("resultEmpty").classList.remove("hidden");
+  $("panoramaWrap").classList.add("hidden");
+  $("resultControls").classList.add("hidden");
+  $("outputInfo").textContent="";
+  setView(false);
+}
+function renderPhoto(side) {
+  const item=state[side], preview=$(side+"Preview");
+  if(item) preview.src=item.url; else preview.removeAttribute("src");
+  preview.classList.toggle("hidden",!item);
+  $(side+"Empty").classList.toggle("hidden",!!item);
+  $(side+"Meta").classList.toggle("hidden",!item);
+  if(item) {
+    $(side+"Name").textContent=item.file.name;
+    $(side+"Dims").textContent=item.width+" × "+item.height+" px";
+  }
+  updateControls();
+}
+async function loadPhoto(file,side) {
+  if(!file || state.busy) return;
+  const revision=++state.revision[side];
+  if(!file.type.startsWith("image/")) { state.loading[side]=false; updateControls(); return message("Choose a JPEG, PNG, WebP, or another browser-supported image.",true); }
+  if(file.size>40*1024*1024) { state.loading[side]=false; updateControls(); return message("This file is over 40 MB. Choose a smaller copy.",true); }
+  state.loading[side]=true; updateControls();
+  const url=URL.createObjectURL(file);
+  try {
+    const image=new Image(); image.src=url; await image.decode();
+    if(revision!==state.revision[side]) { URL.revokeObjectURL(url); return; }
+    if(!image.naturalWidth || !image.naturalHeight || image.naturalWidth*image.naturalHeight>60000000) throw Error("Choose an image smaller than 60 megapixels.");
+    clearResult();
+    if(state[side]) URL.revokeObjectURL(state[side].url);
+    state[side]={file,url,width:image.naturalWidth,height:image.naturalHeight};
+    renderPhoto(side);
+    $("status").classList.add("hidden");
+  } catch(error) {
+    URL.revokeObjectURL(url);
+    if(revision===state.revision[side]) message(error.message.includes("60 megapixels")?error.message:"This image could not be opened. Try exporting it as JPEG or PNG.",true);
+  } finally {
+    if(revision===state.revision[side]) { state.loading[side]=false; updateControls(); }
+  }
+}
+for(const side of ["left","right"]) {
+  const zone=$(side+"Zone"), input=$(side+"Input");
+  const browse=()=>{if(!state.busy) input.click();};
+  zone.onclick=browse;
+  zone.onkeydown=event=>{if(event.key==="Enter" || event.key===" ") {event.preventDefault();browse();}};
+  input.onchange=()=>{const file=input.files[0];input.value="";loadPhoto(file,side);};
+  $(side+"Replace").onclick=browse;
+  $(side+"Remove").onclick=()=>{
+    if(state.busy) return;
+    state.revision[side]++;state.loading[side]=false;
+    clearResult();
+    if(state[side]) URL.revokeObjectURL(state[side].url);
+    state[side]=null;input.value="";renderPhoto(side);
+  };
+  zone.ondragover=event=>{event.preventDefault();if(!state.busy) zone.classList.add("drag");};
+  zone.ondragleave=()=>zone.classList.remove("drag");
+  zone.ondrop=event=>{event.preventDefault();zone.classList.remove("drag");loadPhoto(event.dataTransfer.files[0],side);};
+}
+$("swap").onclick=()=>{
+  if(state.busy || state.loading.left || state.loading.right) return;
+  clearResult(); [state.left,state.right]=[state.right,state.left];
+  renderPhoto("left");renderPhoto("right");
+};
+// Dropping outside an uploader must not navigate away from the app.
+window.addEventListener("dragover",event=>event.preventDefault());
+window.addEventListener("drop",event=>event.preventDefault());
+function finishJob() {
+  clearTimeout(jobTimer); state.busy=false;
+  $("stitch").textContent="Merge photos";updateControls();
+}
+function stopWorker() {
+  clearTimeout(startupTimer);clearTimeout(jobTimer);
+  if(state.worker) state.worker.terminate();
+  if(state.workerURL) URL.revokeObjectURL(state.workerURL);
+  state.worker=null;state.workerURL=null;state.ready=false;
+}
+function engineFailure(text) {
+  state.run++;stopWorker();finishJob();
+  $("engineStatus").textContent="Stitching engine unavailable";
+  $("retryEngine").classList.remove("hidden");
+  message(text,true);
+}
+function startEngine() {
+  stopWorker();
+  $("engineStatus").textContent="Loading OpenCV…";
+  $("retryEngine").classList.add("hidden");
+  updateControls();
+  try {
+    state.workerURL=URL.createObjectURL(new Blob([$("opencvWorker").textContent],{type:"text/javascript"}));
+    const worker=new Worker(state.workerURL);state.worker=worker;
+    startupTimer=setTimeout(()=>engineFailure("OpenCV is taking too long to load. Check your connection, then select Retry loading."),60000);
+    worker.onerror=event=>{event.preventDefault();if(worker===state.worker) engineFailure("The stitching engine stopped. Select Retry loading and try smaller photos.");};
+    worker.onmessage=async event=>{
+      if(worker!==state.worker) return;
+      const data=event.data;
+      if(data.type==="ready") {
+        clearTimeout(startupTimer);state.ready=true;
+        $("engineStatus").textContent="OpenCV ready · no API key needed";updateControls();
+      } else if(data.type==="init-error") engineFailure(data.text);
+      else if(data.type==="progress") {if(state.busy) message(data.text);}
+      else if(data.type==="error") {message(data.text,true);finishJob();}
+      else if(data.type==="result" && state.busy) {
+        const run=state.run;
+        try {
+          message("Preparing your PNG download…");
+          const canvas=document.createElement("canvas");canvas.width=data.width;canvas.height=data.height;
+          canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(data.data),data.width,data.height),0,0);
+          const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+          if(run!==state.run) return;
+          if(!blob) throw Error("The browser could not save the panorama. Try smaller photos.");
+          state.result=URL.createObjectURL(blob);
+          $("resultImage").src=state.result;$("compareResult").src=state.result;
+          $("compareLeft").src=state.left.url;$("compareRight").src=state.right.url;
+          $("resultEmpty").classList.add("hidden");$("panoramaWrap").classList.remove("hidden");$("resultControls").classList.remove("hidden");
+          $("outputInfo").textContent=data.width+" × "+data.height+" px · PNG";
+          setView(false);message("Panorama ready. Inspect the seam, then download your photo.");
+        } catch(error) { if(run===state.run) message(error.message,true); }
+        finally {if(run===state.run) finishJob();}
+      }
+    };
+  } catch(error) {engineFailure("This browser could not start OpenCV. Try an updated Chrome, Edge, Firefox, or Safari browser.");}
+}
+async function preparePhoto(item) {
+  const image=new Image();image.src=item.url;await image.decode();
+  const scale=Math.min(1,1400/Math.max(image.naturalWidth,image.naturalHeight));
+  const canvas=document.createElement("canvas");
+  canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+  canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  const context=canvas.getContext("2d",{willReadFrequently:true});
+  // Standardize transparent input without treating black scene pixels as missing.
+  context.fillStyle="#fff";context.fillRect(0,0,canvas.width,canvas.height);
+  context.drawImage(image,0,0,canvas.width,canvas.height);
+  return context.getImageData(0,0,canvas.width,canvas.height);
+}
+$("stitch").onclick=async()=>{
+  if($("stitch").disabled || state.busy) return;
+  clearResult();state.busy=true;const run=++state.run;updateControls();
+  $("stitch").textContent="Merging…";message("Preparing your photos on this device…");
+  jobTimer=setTimeout(()=>engineFailure("This merge took too long. Retry with smaller photos or more overlap."),90000);
+  try {
+    const [left,right]=await Promise.all([preparePhoto(state.left),preparePhoto(state.right)]);
+    if(run!==state.run) return;
+    state.worker.postMessage({type:"stitch",left,right},[left.data.buffer,right.data.buffer]);
+  } catch(error) {if(run===state.run){message("Could not prepare these photos. Try a smaller JPEG or PNG copy.",true);finishJob();}}
+};
+$("cancel").onclick=()=>{state.run++;stopWorker();finishJob();message("Merge cancelled. Your photos are still here.");startEngine();};
+$("retryEngine").onclick=()=>{$("status").classList.add("hidden");startEngine();};
+$("viewPan").onclick=()=>setView(false);$("viewCompare").onclick=()=>setView(true);
+function openLightbox() {
+  if(!state.result)return;
+  lastFocus=document.activeElement;$("lightboxImage").src=state.result;$("lightbox").showModal();document.body.style.overflow="hidden";$("closeLightbox").focus();
+}
+function closeLightbox() {
+  if($("lightbox").open) $("lightbox").close();
+}
+$("lightbox").addEventListener("close",()=>{document.body.style.overflow="";lastFocus?.focus();});
+$("zoom").onclick=openLightbox;$("resultImage").onclick=openLightbox;
+$("resultImage").onkeydown=event=>{if(event.key==="Enter")openLightbox();};
+$("closeLightbox").onclick=closeLightbox;
+$("lightbox").onclick=event=>{if(event.target===$("lightbox"))closeLightbox();};
+$("download").onclick=()=>{
+  if(!state.result)return;
+  const link=document.createElement("a");link.href=state.result;link.download="panorama.png";
+  document.body.append(link);link.click();link.remove();
+};
+updateControls();startEngine();
 </script>
 </body></html>
