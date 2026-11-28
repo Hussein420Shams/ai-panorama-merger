@@ -1,0 +1,22 @@
+name = "panorama-fallback"
+main = "worker.mjs"
+compatibility_date = "2026-11-28"
+
+[vars]
+ALLOWED_ORIGIN = "https://hussein420shams.github.io"
+# Public Turnstile site key; add your own before deployment.
+TURNSTILE_SITE_KEY = ""
+GEMINI_MODEL = "gemini-nano-banana-2.1"
+OPENAI_MODEL = "gpt-image-2.6-flare"
+FLUX_MODEL = "flux-2-pro"
+# Copy the exact model ID from your BytePlus console.
+SEEDREAM_MODEL = ""
+# Example: https://WORKSPACE.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1
+QWEN_BASE_URL = ""
+QWEN_MODEL = "qwen-image-3.0-pro"
+GROK_MODEL = "grok-imagine-image-2.0"
+
+[[ratelimits]]
+name = "MERGE_LIMITER"
+namespace_id = "10427"
+simple = { limit = 3, period = 60 }

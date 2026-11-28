@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#090d18"><title>Panorama Merger · OpenCV</title>
+<!-- Add the deployed backend URL here; this is a public URL, never an API key. -->
+<meta name="panorama-backend" content="">
+<meta name="theme-color" content="#090d18"><title>Panorama Merger · Automatic fallback</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <style>
 :root{color-scheme:dark}body{background:#090d18;color:#e5eaf4;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -16,12 +18,32 @@ input,textarea,select{color-scheme:dark}::-webkit-scrollbar{width:10px}::-webkit
 :focus-visible{outline:2px solid #a5b4fc;outline-offset:4px}
 #lightbox{max-width:none;max-height:none;width:100vw;height:100dvh;margin:0;border:0;background:#060910;color:#fff}
 #lightbox::backdrop{background:rgba(0,0,0,.95)}
+
+.provider-list{display:grid;gap:10px;list-style:none;padding:0;margin:0}
+.provider-card{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:12px;padding:14px;border:1px solid #283247;border-radius:16px;background:#101827;transition:border-color .2s,background .2s}
+.provider-brand{width:40px;height:40px;display:grid;place-items:center;border-radius:12px;background:#25314a;color:#dce5fa;font-size:14px;font-weight:700}
+.provider-name{font-size:14px;font-weight:600;color:#eef2ff}
+.provider-detail{font-size:12px;line-height:1.5;color:#a2aec2;margin-top:3px;overflow-wrap:anywhere}
+.provider-indicator{display:flex;align-items:center;justify-content:flex-end;gap:7px;font-size:12px;color:#9aa7bd;white-space:nowrap}
+.provider-symbol{width:17px;height:17px;display:inline-grid;place-items:center;font-size:16px}
+.provider-card[data-status="running"]{border-color:#818cf8;background:#222650;box-shadow:0 0 0 1px #818cf820}
+.provider-card[data-status="running"] .provider-indicator{color:#c7d2fe}
+.provider-card[data-status="running"] .provider-symbol{border:2px solid #818cf840;border-top-color:#c7d2fe;border-radius:50%;animation:provider-spin .8s linear infinite;font-size:0}
+.provider-card[data-status="succeeded"]{border-color:#34d39966;background:#10332d}
+.provider-card[data-status="succeeded"] .provider-indicator{color:#6ee7b7}
+.provider-card[data-status="failed"]{border-color:#fb718544;background:#2a1b2b}
+.provider-card[data-status="failed"] .provider-indicator{color:#fda4af}
+.provider-card[data-status="unconfigured"],.provider-card[data-status="skipped"]{background:#0d1422}
+.provider-card[data-status="cancelled"] .provider-indicator{color:#fcd34d}
+@keyframes provider-spin{to{transform:rotate(360deg)}}
+@media(max-width:400px){.provider-card{grid-template-columns:32px minmax(0,1fr);gap:10px;padding:12px}.provider-brand{width:32px;height:32px}.provider-indicator{grid-column:2;justify-content:flex-start}}
+@media(prefers-reduced-motion:reduce){.provider-card{transition:none}.provider-card[data-status="running"] .provider-symbol{animation-duration:2s}}
 </style>
 </head>
 <body class="min-h-screen">
 <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
 <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-5 mb-9">
-<div><div class="inline-flex items-center gap-2 text-xs tracking-[.22em] uppercase text-indigo-300 font-semibold mb-3"><span class="w-2 h-2 rounded-full bg-indigo-400"></span> Browser-based image studio</div><h1 class="text-3xl sm:text-4xl font-bold tracking-tight">Panorama <span class="text-indigo-400">Merger</span></h1><p class="text-slate-400 mt-2 max-w-2xl">Stitch two overlapping photos directly in your browser. Free, private, and no API key required.</p></div>
+<div><div class="inline-flex items-center gap-2 text-xs tracking-[.22em] uppercase text-indigo-300 font-semibold mb-3"><span class="w-2 h-2 rounded-full bg-indigo-400"></span> Browser-based image studio</div><h1 class="text-3xl sm:text-4xl font-bold tracking-tight">Panorama <span class="text-indigo-400">Merger</span></h1><p class="text-slate-400 mt-2 max-w-2xl">Two photos. One panorama. Automatic processing, with every step in view.</p></div>
 <div class="rounded-xl border border-slate-700/70 px-4 py-3 text-sm text-slate-300"><span class="text-indigo-300 font-semibold">01</span> Upload <span class="text-slate-600 mx-2">→</span><span class="text-indigo-300 font-semibold">02</span> Stitch <span class="text-slate-600 mx-2">→</span><span class="text-indigo-300 font-semibold">03</span> Save</div>
 </header>
 <main class="grid lg:grid-cols-[1.15fr_.85fr] gap-5">
@@ -31,22 +53,36 @@ input,textarea,select{color-scheme:dark}::-webkit-scrollbar{width:10px}::-webkit
 <div class="grid sm:grid-cols-2 gap-4">
 <div><input id="leftInput" type="file" accept="image/*" class="hidden"><div id="leftZone" role="button" tabindex="0" class="dropzone rounded-xl min-h-52 p-4 flex flex-col items-center justify-center text-center cursor-pointer overflow-hidden"><div id="leftEmpty"><div class="text-3xl text-indigo-300 mb-2">＋</div><div class="font-medium">Left Photo</div><div class="text-xs text-slate-500 mt-1">Drop an image or browse</div></div><img id="leftPreview" class="preview hidden w-full rounded-lg" alt=""><div id="leftMeta" class="hidden w-full text-left mt-3"><div id="leftName" class="text-sm truncate font-medium"></div><div id="leftDims" class="text-xs text-slate-400 mt-1"></div></div></div><div class="flex justify-between mt-2 text-xs"><button id="leftReplace" class="text-indigo-300 hover:text-white">Replace</button><button id="leftRemove" class="text-slate-500 hover:text-rose-300">Remove</button></div></div><div><input id="rightInput" type="file" accept="image/*" class="hidden"><div id="rightZone" role="button" tabindex="0" class="dropzone rounded-xl min-h-52 p-4 flex flex-col items-center justify-center text-center cursor-pointer overflow-hidden"><div id="rightEmpty"><div class="text-3xl text-indigo-300 mb-2">＋</div><div class="font-medium">Right Photo</div><div class="text-xs text-slate-500 mt-1">Drop an image or browse</div></div><img id="rightPreview" class="preview hidden w-full rounded-lg" alt=""><div id="rightMeta" class="hidden w-full text-left mt-3"><div id="rightName" class="text-sm truncate font-medium"></div><div id="rightDims" class="text-xs text-slate-400 mt-1"></div></div></div><div class="flex justify-between mt-2 text-xs"><button id="rightReplace" class="text-indigo-300 hover:text-white">Replace</button><button id="rightRemove" class="text-slate-500 hover:text-rose-300">Remove</button></div></div>
 </div>
-<p class="text-xs text-slate-500 mt-4">Photos stay on your device. For best results, use photos taken from the same position with roughly 25–50% overlap.</p>
+<p class="text-xs text-slate-500 mt-4">For best results, use photos taken from the same position with roughly 25–50% overlap.</p>
 </div>
 <div class="glass rounded-2xl p-5 sm:p-6">
-<h2 class="font-semibold text-lg mb-2">Two photos. One wider view.</h2><p class="text-sm text-slate-400">The app matches the shared area, aligns the photos, and blends their edges. OpenCV checks shared details and corrects perspective before merging. Photos with too little overlap or very different viewpoints may not match.</p>
+<h2 class="font-semibold text-lg mb-2">We find a way to merge.</h2><p class="text-sm text-slate-400 leading-6">OpenCV tries first on your device. If it cannot align the photos, available cloud providers try in order. The first usable image becomes your result.</p>
+<label id="cloudConsentRow" class="hidden flex items-start gap-3 mt-4 text-sm text-slate-300"><input id="cloudConsent" type="checkbox" checked class="mt-1 accent-indigo-400"><span>Allow cloud fallback if local stitching fails.<span class="block text-xs text-slate-400 mt-1">Your two photos will be sent to the available providers shown below. AI results may change details.</span></span></label>
+<div id="verification" class="hidden mt-4"><p class="text-xs text-slate-400 mb-2">Complete verification to use cloud fallback.</p><div id="turnstileWidget"></div></div>
 </div>
 <div class="flex flex-col sm:flex-row gap-3"><button id="stitch" disabled class="btn flex-1 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-semibold py-4 px-5 disabled:opacity-40 disabled:cursor-not-allowed">Merge photos</button><button id="cancel" class="hidden rounded-xl border border-slate-700 px-5 py-3">Cancel</button></div>
 <div class="flex items-center justify-between gap-3 text-sm text-slate-400"><span id="engineStatus" role="status">Loading OpenCV…</span><button id="retryEngine" class="hidden text-indigo-300 underline">Retry loading</button></div>
 <div id="status" role="status" aria-live="polite" class="hidden rounded-xl border border-slate-700 bg-slate-900/70 p-4 text-sm"></div>
 </section>
+<div class="space-y-5 min-w-0">
 <section class="glass rounded-2xl p-5 sm:p-6 min-h-[430px]">
 <div class="flex flex-wrap items-start justify-between gap-3 mb-4"><div><h2 class="font-semibold text-lg">Your result</h2><p class="text-sm text-slate-400 mt-1">The finished panorama will appear here.</p></div><div id="resultControls" class="hidden flex gap-1 bg-slate-950 rounded-lg p-1"><button id="viewPan" class="rounded-md bg-indigo-500 px-3 py-2 text-xs">Panorama</button><button id="viewCompare" class="rounded-md px-3 py-2 text-xs text-slate-400">Before / After</button></div></div>
 <div id="resultEmpty" class="min-h-[330px] rounded-xl border border-dashed border-slate-700 flex flex-col items-center justify-center text-center p-6"><div class="w-16 h-16 rounded-2xl bg-indigo-500/10 flex items-center justify-center text-3xl text-indigo-300 mb-4">▧</div><div class="font-medium">Your panorama is waiting</div><p class="text-sm text-slate-500 mt-2 max-w-xs">Upload a left and right photo, then create your first merge.</p></div>
-<div id="panoramaWrap" class="hidden"><div id="panoramaView" class="relative rounded-xl bg-black/40 min-h-56 flex items-center justify-center overflow-hidden"><img id="resultImage" tabindex="0" role="button" aria-label="Open panorama in full screen" class="max-w-full max-h-[600px] object-contain cursor-zoom-in" alt="Merged panorama"><button id="zoom" class="absolute top-3 right-3 rounded-lg bg-black/60 px-3 py-2 text-sm">⛶ Inspect</button></div><div id="compareView" class="hidden mt-4 space-y-3"><div class="grid grid-cols-2 gap-3"><div class="rounded-lg bg-black/30 p-2"><div class="text-xs text-slate-400 mb-2">Left original</div><img id="compareLeft" alt="Left source photo" class="w-full max-h-44 object-contain rounded"></div><div class="rounded-lg bg-black/30 p-2"><div class="text-xs text-slate-400 mb-2">Right original</div><img id="compareRight" alt="Right source photo" class="w-full max-h-44 object-contain rounded"></div></div><div class="rounded-lg bg-black/30 p-2"><div class="text-xs text-slate-400 mb-2">Merged panorama</div><img id="compareResult" alt="Merged panorama" class="w-full max-h-56 object-contain rounded"></div></div><div class="flex flex-col sm:flex-row gap-3 mt-4"><button id="download" class="btn rounded-xl bg-white text-slate-950 font-semibold px-5 py-3">↓ Download panorama</button><span id="outputInfo" class="text-xs text-slate-500 self-center"></span></div></div>
+<div id="panoramaWrap" class="hidden"><div id="panoramaView" class="relative rounded-xl bg-black/40 min-h-56 flex items-center justify-center overflow-hidden"><img id="resultImage" tabindex="0" role="button" aria-label="Open panorama in full screen" class="max-w-full max-h-[600px] object-contain cursor-zoom-in" alt="Merged panorama"><button id="zoom" class="absolute top-3 right-3 rounded-lg bg-black/60 px-3 py-2 text-sm">⛶ Inspect</button></div><div id="compareView" class="hidden mt-4 space-y-3"><div class="grid grid-cols-2 gap-3"><div class="rounded-lg bg-black/30 p-2"><div class="text-xs text-slate-400 mb-2">Left original</div><img id="compareLeft" alt="Left source photo" class="w-full max-h-44 object-contain rounded"></div><div class="rounded-lg bg-black/30 p-2"><div class="text-xs text-slate-400 mb-2">Right original</div><img id="compareRight" alt="Right source photo" class="w-full max-h-44 object-contain rounded"></div></div><div class="rounded-lg bg-black/30 p-2"><div class="text-xs text-slate-400 mb-2">Merged panorama</div><img id="compareResult" alt="Merged panorama" class="w-full max-h-56 object-contain rounded"></div></div><div class="flex flex-col sm:flex-row gap-3 mt-4"><button id="download" class="btn rounded-xl bg-white text-slate-950 font-semibold px-5 py-3">↓ Download panorama</button><span id="mergedWith" class="hidden rounded-full bg-emerald-400/10 border border-emerald-400/20 text-emerald-200 px-3 py-1 text-xs self-center"></span><span id="outputInfo" class="text-xs text-slate-500 self-center"></span></div></div>
 </section>
+
+<section class="glass rounded-2xl p-5 sm:p-6" aria-labelledby="pipelineTitle">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+    <h2 id="pipelineTitle" class="font-semibold text-lg">Processing order</h2>
+    <span class="text-xs text-indigo-200 bg-indigo-400/10 border border-indigo-400/20 rounded-full px-3 py-1">1 local · 6 cloud</span>
+  </div>
+  <p class="text-sm text-slate-400 mb-5" id="pipelineSummary">Each available option gets a turn. We stop when one creates an image.</p>
+  <ol id="providerList" class="provider-list" aria-label="Panorama processing options"></ol>
+  <p id="cloudAvailability" class="text-xs text-slate-400 mt-4 leading-5">Cloud providers are not configured. OpenCV works on your device.</p>
+</section>
+</div>
 </main>
-<footer class="text-center text-xs text-slate-600 mt-8">Your photos are processed locally. No account, API key, or upload required.</footer>
+<footer class="text-center text-xs text-slate-600 mt-8"><span id="privacyNote">OpenCV processes photos locally. No API keys to enter.</span></footer>
 </div>
 <dialog id="lightbox" aria-label="Panorama in full screen" class="p-4 sm:p-8"><button id="closeLightbox" aria-label="Close panorama" class="absolute top-4 right-4 rounded-full bg-white/10 hover:bg-white/20 w-11 h-11 text-2xl">×</button><img id="lightboxImage" class="w-full h-full object-contain" alt="Panorama enlarged"></dialog>
 <script id="opencvWorker" type="text/plain">
@@ -229,19 +265,68 @@ try {
 }
 </script>
 <script>
-
 "use strict";
 const $ = id => document.getElementById(id);
-const state = {left:null, right:null, busy:false, ready:false, result:null, worker:null, workerURL:null, revision:{left:0,right:0}, loading:{left:false,right:false}, run:0};
-let startupTimer, jobTimer, lastFocus;
+const state = {left:null, right:null, busy:false, ready:false, result:null, worker:null, workerURL:null, revision:{left:0,right:0}, loading:{left:false,right:false}, run:0, engineLoading:true, abort:null, cloudConfig:null, cloudError:null};
+let startupTimer, lastFocus, pendingLocal, enginePromise, turnstileId, turnstileToken="";
 // Remove credentials left behind by the former Gemini version.
 try { localStorage.removeItem("ai-panorama-gemini-key"); } catch {}
+
+const PROVIDERS=[
+  {id:"opencv",name:"OpenCV.js",brand:"CV",note:"Free · runs on this device"},
+  {id:"gemini",name:"Gemini",brand:"G",note:"Google image editing"},
+  {id:"openai",name:"OpenAI",brand:"AI",note:"GPT Image"},
+  {id:"flux",name:"FLUX",brand:"F",note:"Black Forest Labs"},
+  {id:"seedream",name:"Seedream",brand:"S",note:"BytePlus"},
+  {id:"qwen",name:"Qwen Image",brand:"Q",note:"Alibaba Cloud"},
+  {id:"grok",name:"Grok Imagine",brand:"X",note:"xAI"}
+];
+const LABELS={waiting:"Waiting",ready:"Ready",running:"Trying…",failed:"Failed",succeeded:"Succeeded",skipped:"Not needed",unconfigured:"Not configured",cancelled:"Cancelled",unavailable:"Unavailable"};
+const cardStates=new Map();
+function createCards(){
+  for(const [index,p] of PROVIDERS.entries()){
+    const li=document.createElement("li");li.className="provider-card";li.id="provider-"+p.id;
+    const brand=document.createElement("span");brand.className="provider-brand";brand.textContent=p.brand;brand.setAttribute("aria-hidden","true");
+    const copy=document.createElement("div"),name=document.createElement("div"),detail=document.createElement("p");
+    name.className="provider-name";name.textContent=(index+1)+". "+p.name;detail.className="provider-detail";detail.id=p.id+"Detail";
+    copy.append(name,detail);
+    const indicator=document.createElement("div");indicator.className="provider-indicator";
+    const icon=document.createElement("span");icon.className="provider-symbol";icon.setAttribute("aria-hidden","true");
+    const label=document.createElement("span");label.className="provider-label";indicator.append(icon,label);
+    li.append(brand,copy,indicator);$("providerList").append(li);
+  }
+}
+function setCard(id,status,detail){
+  if(!LABELS[status] || !PROVIDERS.some(p=>p.id===id)) return;
+  cardStates.set(id,status);
+  const card=$("provider-"+id);card.dataset.status=status;
+  card.querySelector(".provider-detail").textContent=detail||"";
+  card.querySelector(".provider-label").textContent=LABELS[status];
+  card.querySelector(".provider-symbol").textContent=status==="succeeded"?"✓":status==="failed"?"×":status==="running"?"":status==="cancelled"?"■":"—";
+  card.setAttribute("aria-label",PROVIDERS.find(p=>p.id===id).name+": "+LABELS[status]+". "+(detail||""));
+}
+function cloudEnabled(id){return state.cloudConfig?.providers?.some(p=>p.id===id&&p.enabled===true)||false;}
+function resetCards(){
+  if(!$("provider-opencv"))return;
+  setCard("opencv",state.ready?"ready":state.engineLoading?"waiting":"unavailable",state.ready?"Free · runs on this device":state.engineLoading?"Loading the local engine…":"Local engine could not load");
+  for(const p of PROVIDERS.slice(1)) setCard(p.id,cloudEnabled(p.id)?"waiting":state.cloudError?"unavailable":"unconfigured",cloudEnabled(p.id)?p.note:state.cloudError?"Cloud service could not be reached":"No cloud connection configured");
+  $("pipelineSummary").textContent="Each available option gets a turn. We stop when one creates an image.";
+}
+function markRemaining(status="skipped",detail="An earlier option created the panorama."){
+  for(const p of PROVIDERS)if(["waiting","ready"].includes(cardStates.get(p.id)))setCard(p.id,status,detail);
+}
+function markSuccess(id){
+  setCard(id,"succeeded","Panorama created.");
+  markRemaining();
+  $("pipelineSummary").textContent="Finished with "+PROVIDERS.find(p=>p.id===id).name+".";
+}
+
 function message(text, error=false) {
   $("status").textContent=text;
   $("status").className="rounded-xl border p-4 text-sm "+(error?"border-rose-400/30 bg-rose-400/10 text-rose-200":"border-indigo-400/30 bg-indigo-400/10 text-indigo-100");
 }
 function updateControls() {
-  $("stitch").disabled=!state.ready || state.busy || !state.left || !state.right || state.loading.left || state.loading.right;
+  $("stitch").disabled=state.engineLoading || state.busy || !state.left || !state.right || state.loading.left || state.loading.right;
   $("swap").disabled=state.busy || state.loading.left || state.loading.right || !(state.left || state.right);
   for(const side of ["left","right"]) {
     for(const suffix of ["Input","Replace","Remove"]) $(side+suffix).disabled=state.busy;
@@ -260,6 +345,8 @@ function setView(compare) {
 }
 function clearResult() {
   closeLightbox();
+  resetCards();
+  $("mergedWith").classList.add("hidden");
   $("status").classList.add("hidden");
   if(state.result) URL.revokeObjectURL(state.result);
   state.result=null;
@@ -331,61 +418,154 @@ $("swap").onclick=()=>{
 // Dropping outside an uploader must not navigate away from the app.
 window.addEventListener("dragover",event=>event.preventDefault());
 window.addEventListener("drop",event=>event.preventDefault());
-function finishJob() {
-  clearTimeout(jobTimer); state.busy=false;
-  $("stitch").textContent="Merge photos";updateControls();
+
+function finishJob(){
+  state.busy=false;state.abort=null;$("stitch").textContent="Merge photos";updateControls();
+  if(turnstileId!==undefined && window.turnstile){turnstileToken="";window.turnstile.reset(turnstileId);}
 }
-function stopWorker() {
-  clearTimeout(startupTimer);clearTimeout(jobTimer);
-  if(state.worker) state.worker.terminate();
-  if(state.workerURL) URL.revokeObjectURL(state.workerURL);
+function stopWorker(){
+  clearTimeout(startupTimer);
+  state.worker?.terminate();if(state.workerURL)URL.revokeObjectURL(state.workerURL);
   state.worker=null;state.workerURL=null;state.ready=false;
 }
-function engineFailure(text) {
-  state.run++;stopWorker();finishJob();
-  $("engineStatus").textContent="Stitching engine unavailable";
-  $("retryEngine").classList.remove("hidden");
-  message(text,true);
-}
-function startEngine() {
-  stopWorker();
-  $("engineStatus").textContent="Loading OpenCV…";
-  $("retryEngine").classList.add("hidden");
-  updateControls();
-  try {
-    state.workerURL=URL.createObjectURL(new Blob([$("opencvWorker").textContent],{type:"text/javascript"}));
-    const worker=new Worker(state.workerURL);state.worker=worker;
-    startupTimer=setTimeout(()=>engineFailure("OpenCV is taking too long to load. Check your connection, then select Retry loading."),60000);
-    worker.onerror=event=>{event.preventDefault();if(worker===state.worker) engineFailure("The stitching engine stopped. Select Retry loading and try smaller photos.");};
-    worker.onmessage=async event=>{
-      if(worker!==state.worker) return;
-      const data=event.data;
-      if(data.type==="ready") {
-        clearTimeout(startupTimer);state.ready=true;
-        $("engineStatus").textContent="OpenCV ready · no API key needed";updateControls();
-      } else if(data.type==="init-error") engineFailure(data.text);
-      else if(data.type==="progress") {if(state.busy) message(data.text);}
-      else if(data.type==="error") {message(data.text,true);finishJob();}
-      else if(data.type==="result" && state.busy) {
-        const run=state.run;
-        try {
-          message("Preparing your PNG download…");
-          const canvas=document.createElement("canvas");canvas.width=data.width;canvas.height=data.height;
-          canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(data.data),data.width,data.height),0,0);
-          const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
-          if(run!==state.run) return;
-          if(!blob) throw Error("The browser could not save the panorama. Try smaller photos.");
-          state.result=URL.createObjectURL(blob);
-          $("resultImage").src=state.result;$("compareResult").src=state.result;
-          $("compareLeft").src=state.left.url;$("compareRight").src=state.right.url;
-          $("resultEmpty").classList.add("hidden");$("panoramaWrap").classList.remove("hidden");$("resultControls").classList.remove("hidden");
-          $("outputInfo").textContent=data.width+" × "+data.height+" px · PNG";
-          setView(false);message("Panorama ready. Inspect the seam, then download your photo.");
-        } catch(error) { if(run===state.run) message(error.message,true); }
-        finally {if(run===state.run) finishJob();}
-      }
+function startEngine(){
+  stopWorker();state.engineLoading=true;$("engineStatus").textContent="Loading OpenCV…";$("retryEngine").classList.add("hidden");updateControls();
+  enginePromise=new Promise(resolve=>{
+    const fail=text=>{
+      stopWorker();state.engineLoading=false;$("engineStatus").textContent="Local engine unavailable";$("retryEngine").classList.remove("hidden");
+      pendingLocal?.reject(Error(text));pendingLocal=null;
+      if(!state.busy)setCard("opencv","unavailable",text);
+      updateControls();resolve(false);
     };
-  } catch(error) {engineFailure("This browser could not start OpenCV. Try an updated Chrome, Edge, Firefox, or Safari browser.");}
+    try{
+      state.workerURL=URL.createObjectURL(new Blob([$("opencvWorker").textContent],{type:"text/javascript"}));
+      const worker=new Worker(state.workerURL);state.worker=worker;
+      startupTimer=setTimeout(()=>fail("OpenCV took too long to load."),60000);
+      worker.onerror=event=>{event.preventDefault();if(worker===state.worker)fail("The local engine stopped unexpectedly.");};
+      worker.onmessage=event=>{
+        if(worker!==state.worker)return;const data=event.data;
+        if(data.type==="ready"){
+          clearTimeout(startupTimer);state.ready=true;state.engineLoading=false;$("engineStatus").textContent="OpenCV ready · no API key needed";
+          if(!state.busy && ["waiting","ready","unavailable"].includes(cardStates.get("opencv")))setCard("opencv","ready","Free · runs on this device");updateControls();resolve(true);
+        }else if(data.type==="init-error")fail(data.text);
+        else if(data.type==="progress" && pendingLocal){setCard("opencv","running",data.text);message(data.text);}
+        else if(data.type==="error" && pendingLocal){pendingLocal.reject(Error(data.text));pendingLocal=null;}
+        else if(data.type==="result" && pendingLocal){pendingLocal.resolve(data);pendingLocal=null;}
+      };
+    }catch{fail("This browser could not start OpenCV.");}
+  });
+  return enginePromise;
+}
+async function attemptLocal(left,right,signal){
+  if(!state.ready)throw Error("The local engine is unavailable.");
+  return new Promise((resolve,reject)=>{
+    let timer;
+    const cleanup=()=>{clearTimeout(timer);signal.removeEventListener("abort",abort);};
+    const abort=()=>{cleanup();pendingLocal=null;stopWorker();reject(signal.reason);};
+    pendingLocal={resolve:value=>{cleanup();resolve(value);},reject:error=>{cleanup();reject(error);}};
+    signal.addEventListener("abort",abort,{once:true});
+    timer=setTimeout(()=>{pendingLocal=null;stopWorker();cleanup();reject(Error("Local stitching timed out."));},90000);
+    state.worker.postMessage({type:"stitch",left,right},[left.data.buffer,right.data.buffer]);
+  });
+}
+async function showResult(blob,id,run){
+  if(run!==state.run)return false;
+  if(!blob || blob.size>16*1024*1024)throw Error("The returned image is empty or too large.");
+  const url=URL.createObjectURL(blob);
+  try{
+    const img=new Image();img.src=url;await img.decode();
+    if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>25000000)throw Error("The returned image could not be displayed safely.");
+    if(run!==state.run){URL.revokeObjectURL(url);return false;}
+    state.result=url;
+    $("resultImage").src=url;$("compareResult").src=url;$("compareLeft").src=state.left.url;$("compareRight").src=state.right.url;
+    $("resultEmpty").classList.add("hidden");$("panoramaWrap").classList.remove("hidden");$("resultControls").classList.remove("hidden");
+    $("outputInfo").textContent=img.naturalWidth+" × "+img.naturalHeight+" px";
+    $("mergedWith").textContent="Merged with "+PROVIDERS.find(p=>p.id===id).name;$("mergedWith").classList.remove("hidden");
+    state.extension=blob.type==="image/jpeg"?"jpg":blob.type==="image/webp"?"webp":"png";
+    setView(false);markSuccess(id);
+    message(id==="opencv"?"Panorama ready. Inspect the seam, then download your photo.":"AI panorama ready. Inspect the result: generated images may change scene details.");
+    return true;
+  }catch(error){URL.revokeObjectURL(url);throw error;}
+}
+async function dataToBlob(result){
+  const canvas=document.createElement("canvas");canvas.width=result.width;canvas.height=result.height;
+  canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(result.data),result.width,result.height),0,0);
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+  if(!blob)throw Error("The browser could not save the image.");return blob;
+}
+async function cloudPhoto(item){
+  const data=await preparePhoto(item),canvas=document.createElement("canvas");canvas.width=data.width;canvas.height=data.height;
+  canvas.getContext("2d").putImageData(data,0,0);return canvas.toDataURL("image/jpeg",0.86);
+}
+let backendURL="";
+async function loadCloudConfig(){
+  const configured=document.querySelector('meta[name="panorama-backend"]').content.trim();
+  if(!configured){resetCards();return;}
+  try{
+    const url=new URL(configured);
+    if(url.protocol!=="https:" && !(url.protocol==="http:"&&["localhost","127.0.0.1"].includes(url.hostname)))throw Error("Invalid backend URL");
+    backendURL=url.href.replace(/\/$/,"");
+    const response=await fetch(backendURL+"/config",{signal:AbortSignal.timeout(15000),cache:"no-store"});
+    if(!response.ok)throw Error("Cloud unavailable");
+    const config=await response.json();
+    if(!Array.isArray(config.providers))throw Error("Invalid configuration");
+    state.cloudConfig=config;
+    const count=PROVIDERS.slice(1).filter(p=>cloudEnabled(p.id)).length;
+    $("cloudAvailability").textContent=count?count+" cloud providers available as fallback. OpenCV always tries first.":"Cloud providers are not configured. OpenCV works on your device.";
+    $("cloudConsentRow").classList.toggle("hidden",!count);
+    $("privacyNote").textContent=count?"OpenCV stays local. Cloud fallback sends your photos to the available image providers.":"OpenCV processes photos locally. No API keys to enter.";
+    if(count&&config.turnstileSiteKey)setupVerification(config.turnstileSiteKey);
+  }catch{state.cloudError=true;$("cloudAvailability").textContent="Cloud service unavailable. Local OpenCV processing is still available.";}
+  finally{if(!state.busy)resetCards();}
+}
+function setupVerification(sitekey){
+  $("verification").classList.remove("hidden");
+  const script=document.createElement("script");script.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";script.async=true;
+  script.onload=()=>{turnstileId=window.turnstile.render("#turnstileWidget",{sitekey,theme:"dark",action:"panorama",callback:token=>turnstileToken=token,"expired-callback":()=>turnstileToken="","error-callback":()=>{turnstileToken="";return true;}});};
+  script.onerror=()=>{$("cloudAvailability").textContent="Cloud verification could not load. Local processing still works.";};
+  document.head.append(script);
+}
+async function attemptCloud(run,signal){
+  const available=PROVIDERS.slice(1).filter(p=>cloudEnabled(p.id));
+  if(!available.length){
+    message(state.cloudError?"Local stitching failed and the cloud service could not be reached.":"OpenCV could not align these photos. Cloud providers are not configured yet; try photos with more overlap.",true);return false;
+  }
+  if(!$("cloudConsent").checked){markRemaining("skipped","Cloud fallback is switched off.");message("Local stitching failed. Enable cloud fallback or try photos with more overlap.",true);return false;}
+  if(!turnstileToken){
+    markRemaining("skipped","Cloud verification is required.");
+    message("Local stitching failed. Complete the verification, then press Merge photos again to try cloud providers.",true);return false;
+  }
+  message("Preparing the photos for cloud fallback…");
+  const images=await Promise.all([cloudPhoto(state.left),cloudPhoto(state.right)]);
+  signal.throwIfAborted();
+  const response=await fetch(backendURL+"/merge",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({images,token:turnstileToken}),signal});
+  turnstileToken="";
+  if(!response.ok){const error=await response.json().catch(()=>({}));throw Error(error.error||"The cloud service could not start the merge.");}
+  if(!response.headers.get("content-type")?.includes("application/x-ndjson")||!response.body)throw Error("The cloud service returned an invalid response.");
+  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",succeeded=false,done=false;
+  try{
+    while(true){
+      const chunk=await reader.read();if(chunk.done)break;buffer+=decoder.decode(chunk.value,{stream:true});
+      if(buffer.length>18*1024*1024)throw Error("The cloud response is too large.");
+      let newline;
+      while((newline=buffer.indexOf("\n"))>=0){
+        const line=buffer.slice(0,newline);buffer=buffer.slice(newline+1);if(!line.trim())continue;
+        const event=JSON.parse(line);if(run!==state.run)return false;
+        if(event.type==="status"&&event.id!=="opencv"){
+          setCard(event.id,event.status,event.detail);
+          if(event.status==="running")message("Trying "+PROVIDERS.find(p=>p.id===event.id)?.name+"…");
+        }else if(event.type==="result"){
+          if(!PROVIDERS.slice(1).some(p=>p.id===event.id)||!["image/png","image/jpeg","image/webp"].includes(event.mime))throw Error("Invalid provider result.");
+          const bytes=Uint8Array.from(atob(event.data),c=>c.charCodeAt(0));
+          succeeded=await showResult(new Blob([bytes],{type:event.mime}),event.id,run);
+        }else if(event.type==="done"){
+          done=true;if(!succeeded)message(event.detail||"No available provider returned an image. Review the reasons above.",true);
+        }
+      }
+    }
+    if(!done&&!succeeded)throw Error("Cloud connection ended before processing finished.");
+    return succeeded;
+  }finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
 }
 async function preparePhoto(item) {
   const image=new Image();image.src=item.url;await image.decode();
@@ -399,19 +579,48 @@ async function preparePhoto(item) {
   context.drawImage(image,0,0,canvas.width,canvas.height);
   return context.getImageData(0,0,canvas.width,canvas.height);
 }
+
 $("stitch").onclick=async()=>{
-  if($("stitch").disabled || state.busy) return;
-  clearResult();state.busy=true;const run=++state.run;updateControls();
-  $("stitch").textContent="Merging…";message("Preparing your photos on this device…");
-  jobTimer=setTimeout(()=>engineFailure("This merge took too long. Retry with smaller photos or more overlap."),90000);
-  try {
-    const [left,right]=await Promise.all([preparePhoto(state.left),preparePhoto(state.right)]);
-    if(run!==state.run) return;
-    state.worker.postMessage({type:"stitch",left,right},[left.data.buffer,right.data.buffer]);
-  } catch(error) {if(run===state.run){message("Could not prepare these photos. Try a smaller JPEG or PNG copy.",true);finishJob();}}
+  if($("stitch").disabled||state.busy)return;
+  clearResult();state.busy=true;const run=++state.run,controller=new AbortController();state.abort=controller;
+  const totalTimer=setTimeout(()=>controller.abort(new DOMException("Processing timed out","TimeoutError")),16*60*1000);
+  updateControls();$("stitch").textContent="Merging…";
+  for(const p of PROVIDERS)if(p.id==="opencv"||cloudEnabled(p.id))setCard(p.id,"waiting",p.note);
+  let success=false;
+  try{
+    setCard("opencv","running","Preparing photos on your device…");message("Preparing photos on your device…");
+    try{
+      const [left,right]=await Promise.all([preparePhoto(state.left),preparePhoto(state.right)]);
+      controller.signal.throwIfAborted();
+      const result=await attemptLocal(left,right,controller.signal);
+      controller.signal.throwIfAborted();
+      success=await showResult(await dataToBlob(result),"opencv",run);
+    }catch(error){
+      if(controller.signal.aborted)throw error;
+      setCard("opencv","failed",error.message||"Could not align the photos.");
+    }
+    if(!success)success=await attemptCloud(run,controller.signal);
+    if(!success&&run===state.run)$("pipelineSummary").textContent="No panorama created. Review the status of each option below.";
+  }catch(error){
+    if(run!==state.run)return;
+    for(const p of PROVIDERS)if(cardStates.get(p.id)==="running")setCard(p.id,controller.signal.aborted?"cancelled":"failed",controller.signal.aborted?"Processing stopped.":error.message);
+    markRemaining("skipped","Processing stopped before this option was tried.");
+    $("pipelineSummary").textContent="Processing stopped.";
+    message(controller.signal.aborted?"Processing timed out. Please try again.":error.message,true);
+  }finally{
+    clearTimeout(totalTimer);
+    if(run===state.run){finishJob();if(!state.worker)startEngine();}
+  }
 };
-$("cancel").onclick=()=>{state.run++;stopWorker();finishJob();message("Merge cancelled. Your photos are still here.");startEngine();};
-$("retryEngine").onclick=()=>{$("status").classList.add("hidden");startEngine();};
+$("cancel").onclick=()=>{
+  state.run++;state.abort?.abort(new DOMException("Cancelled","AbortError"));
+  for(const p of PROVIDERS)if(["running","waiting"].includes(cardStates.get(p.id)))setCard(p.id,"cancelled","Stopped by you.");
+  $("pipelineSummary").textContent="Cancelled. Your photos are still here.";
+  finishJob();message("Merge cancelled. No further providers will be tried.");
+  if(!state.worker)startEngine();
+};
+$("retryEngine").onclick=()=>{if(!state.busy){$("status").classList.add("hidden");startEngine();}};
+$("cloudConsent").onchange=()=>{$("verification").classList.toggle("hidden",!$("cloudConsent").checked||!state.cloudConfig?.turnstileSiteKey);};
 $("viewPan").onclick=()=>setView(false);$("viewCompare").onclick=()=>setView(true);
 function openLightbox() {
   if(!state.result)return;
@@ -427,9 +636,9 @@ $("closeLightbox").onclick=closeLightbox;
 $("lightbox").onclick=event=>{if(event.target===$("lightbox"))closeLightbox();};
 $("download").onclick=()=>{
   if(!state.result)return;
-  const link=document.createElement("a");link.href=state.result;link.download="panorama.png";
+  const link=document.createElement("a");link.href=state.result;link.download="panorama."+(state.extension||"png");
   document.body.append(link);link.click();link.remove();
 };
-updateControls();startEngine();
+createCards();resetCards();updateControls();startEngine();loadCloudConfig();
 </script>
 </body></html>
